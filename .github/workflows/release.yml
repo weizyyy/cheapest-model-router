@@ -1,0 +1,120 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  draft-release:
+    name: Create draft GitHub release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            /^## \[/ { printing = (index($0, "[" v "]") > 0); next }
+            /^\[.*\]: / { if (printing) exit }
+            printing { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "See CHANGELOG.md for details." > release-notes.md
+          fi
+
+      - name: Create or update draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file release-notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --draft \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file release-notes.md
+          fi
+
+  binaries:
+    name: Build binary (${{ matrix.archive_suffix }})
+    needs: draft-release
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive_suffix: linux-x86_64
+            ext: ""
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive_suffix: windows-x86_64
+            ext: ".exe"
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive_suffix: macos-aarch64
+            ext: ""
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Package & upload archive (Unix)
+        if: runner.os != 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pkg="cheapest-model-router-${GITHUB_REF_NAME}-${{ matrix.archive_suffix }}"
+          mkdir -p "$pkg"
+          cp "target/${{ matrix.target }}/release/cheapest-model-router" "$pkg/"
+          cp README.md README.zh-CN.md LICENSE config.example.toml "$pkg/"
+          tar -czf "${pkg}.tar.gz" "$pkg"
+          gh release upload "$GITHUB_REF_NAME" "${pkg}.tar.gz" --clobber
+
+      - name: Package & upload archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $pkg = "cheapest-model-router-$env:GITHUB_REF_NAME-${{ matrix.archive_suffix }}"
+          New-Item -ItemType Directory -Force -Path $pkg | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/cheapest-model-router.exe" "$pkg/"
+          Copy-Item README.md, README.zh-CN.md, LICENSE, config.example.toml "$pkg/"
+          Compress-Archive -Path "$pkg/*" -DestinationPath "$pkg.zip" -Force
+          gh release upload "$env:GITHUB_REF_NAME" "$pkg.zip" --clobber
+
+  publish:
+    name: Pack DSH plugin & publish release
+    needs: [draft-release, binaries]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Pack DeepSeek Harness plugin & publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd plugins/dsh-cheapest-model-router
+          node --test test/plugin.test.mjs
+          tarball=$(npm pack --quiet)
+          gh release upload "$GITHUB_REF_NAME" "$tarball" --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false

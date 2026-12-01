@@ -1,0 +1,69 @@
+{
+  "name": "dsh-cheapest-model-router",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness standard plugin for Cheapest Model Router: dynamic model-price-index OpenRouter provider routing, sticky session headers, live token-cache telemetry, and 429/cache-anomaly alerts.",
+  "icon": "./icon.svg",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
+    "openrouter",
+    "model-price-index",
+    "model-router",
+    "prompt-caching"
+  ],
+  "engines": {
+    "node": ">=24.0.0",
+    "dsh": ">=0.1.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "icon.svg",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "lib",
+    "src",
+    "README.md",
+    "README.zh-CN.md"
+  ],
+  "scripts": {
+    "test": "node --test test/plugin.test.mjs"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/weizyyy/cheapest-model-router.git",
+    "directory": "plugins/dsh-cheapest-model-router"
+  },
+  "homepage": "https://github.com/weizyyy/cheapest-model-router/tree/main/plugins/dsh-cheapest-model-router",
+  "bugs": {
+    "url": "https://github.com/weizyyy/cheapest-model-router/issues"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    }
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml",
+      "listedByDefault": true
+    }
+  }
+}

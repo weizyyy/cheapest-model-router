@@ -1,0 +1,37 @@
+# Cheapest Model Router
+
+> Lightweight Rust gateway (`cheapest-model-router`) and standalone DeepSeek Harness (`@deepseek-ai/dsh`) Cordis plugin (`dsh-cheapest-model-router`) that dynamically route OpenAI Chat Completions (`/v1/chat/completions`), OpenAI Responses (`/v1/responses`), and Anthropic Messages (`/v1/messages`) traffic to the lowest-cost OpenRouter provider endpoints for your real local harness token & prompt-cache workload, powered by the pricing and UTC schedule engine of `weizyyy/model-price-index`.
+
+Key capabilities:
+- Native multi-protocol passthrough + surgical `"provider": {"order": ["lowest", "2nd-lowest", ...], "allow_fallbacks": false}` injection across OpenAI Chat Completions, OpenAI Responses, and Anthropic Messages APIs without cross-protocol transcoding.
+- Automatic local workload discovery ($r = \text{output}/\text{total\_input}$, $c = \text{cached}/\text{total\_input}$) across BYOM coding/work harnesses: Claude Code, OpenAI Codex CLI, DeepSeek Harness (`.jsonl` & multi-frame `.jsonl.zstd`), Cline, Roo Code, Kilo Code, Pi Coding Agent, Goose, Continue, and Aider.
+- Full `weizyyy/model-price-index` filter parity (quantization, privacy/data policies, throughput percentiles, stream cancellation, non-standard service tiers, `Providers Data`, cache-shortfall warning threshold `pp`) evaluated at live UTC request time.
+- Sliding-window `429`/overload escalation (`1/5` default) with interactive alerts proposing the 3rd-lowest, 4th-lowest, ... provider.
+- Post-turn-1 prompt-cache hit-rate anomaly detection with an RAII in-flight stream drain barrier (`in_flight_count == 0`), Standby Pool (`备选库`) quarantine, optional within-budget auto-promotion, and optional circuit-breaker halting.
+- Per-model and per-pricing-period USD/1M-total-token budget caps (`RejectWithRetryAfter` or `WaitForCheaperPeriod`).
+
+## Core Entry Points & Agent Instructions
+
+- [README (English)](README.md): Project overview, architecture diagram, quick start, and harness setup.
+- [README (简体中文)](README.zh-CN.md): 中文项目总览、快速开始与各款 Harness 接入说明。
+- [AGENTS.md](AGENTS.md): Authoritative rules, invariants, crate map, and verification commands for AI coding agents.
+- [Configuration Template](config.example.toml): Annotated TOML configuration reference.
+
+## Documentation (English)
+
+- [Documentation Index](docs/README.md): Overview of user and developer guides.
+- [Getting Started](docs/getting-started.md): Building/installing, API key setup, CLI usage, and connecting BYOM harnesses.
+- [Configuration](docs/configuration.md): Detailed reference for `[server]`, `[filters]`, `[workload]`, `[escalation]`, `[cache_anomaly]`, and `[budgets]`.
+- [Architecture](docs/architecture.md): Crate boundaries, `model-price-index` pricing math, provider pool state machine, token accounting normalization, and in-flight drain guarantees.
+- [Interface Reference](docs/interfaces.md): CLI subcommands, OpenAI/Anthropic proxy endpoints, Admin REST & SSE APIs, persistence files, and DSH plugin hooks.
+- [Data Governance](docs/data-governance.md): Local read-only harness scanning scope, stored state files, outbound network destinations, and OpenRouter data policy filters.
+- [Troubleshooting](docs/troubleshooting.md): Diagnosing `429` bursts, `503` cache-anomaly halts, model alias mapping, budget waits, and headless OS notifications.
+- [Development](docs/development.md): Workspace structure, CI change classification, coding conventions, and testing rules.
+
+## Plugin & Governance
+
+- [DeepSeek Harness Plugin (English)](plugins/dsh-cheapest-model-router/README.md): Cordis manifest, route injection, sticky session headers, and live telemetry for `@deepseek-ai/dsh`.
+- [DeepSeek Harness Plugin (简体中文)](plugins/dsh-cheapest-model-router/README.zh-CN.md): DeepSeek Harness 标准插件中文文档。
+- [Contributing Guide](CONTRIBUTING.md): Bug reports, pull request workflow, and repository rules.
+- [Security Policy](SECURITY.md): Supported versions, private vulnerability reporting, and loopback deployment guidance.
+- [Changelog](CHANGELOG.md): Release history following Keep a Changelog 1.1.0.

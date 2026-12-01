@@ -1,0 +1,14 @@
+/target
+/data
+*.log
+.env
+.env.*
+!.env.example
+config.toml
+config.local.toml
+node_modules/
+plugins/dsh-cheapest-model-router/node_modules/
+plugins/dsh-cheapest-model-router/dist/
+*.tgz
+.DS_Store
+Thumbs.db

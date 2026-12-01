@@ -1,0 +1,4 @@
+{
+  "title": "Cheapest Model Router",
+  "description": "Routes OpenRouter requests to the lowest-cost provider per workload mix (output/input & cache hit rate), with 429 escalation prompts, cache-anomaly standby isolation, and per-period per-1M-token USD budget caps."
+}
