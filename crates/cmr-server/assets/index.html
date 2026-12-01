@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Cheapest Model Router · Control Plane</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script defer src="/assets/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <strong data-i="title">Cheapest Model Router</strong>
+          <small class="subtitle" data-i="subtitle">OpenRouter Dynamic Lowest-Cost &amp; Cache-Safe Gateway</small>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="key-badge" class="badge"></span>
+        <button type="button" id="btn-rescan" class="btn ghost" data-i="rescanHarnesses">Rescan Harnesses</button>
+        <button type="button" id="btn-refresh-catalog" class="btn ghost" data-i="refreshCatalog">Sync Prices</button>
+        <div class="segmented">
+          <button type="button" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" data-lang="zh" aria-pressed="false">中文</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap layout">
+    <section class="card endpoint-banner">
+      <div>
+        <span class="eyebrow" data-i="localEndpoints">LOCAL MULTI-PROTOCOL GATEWAY ENDPOINTS</span>
+        <div class="endpoint-pills">
+          <code>POST /v1/chat/completions</code>
+          <code>POST /v1/responses</code>
+          <code>POST /v1/messages</code>
+        </div>
+      </div>
+      <div class="meta-right">
+        <div id="catalog-meta" class="muted"></div>
+        <div id="harness-meta" class="muted"></div>
+      </div>
+    </section>
+
+    <section id="alert-strip" class="alert-strip" hidden></section>
+
+    <div class="grid-two">
+      <!-- Left: MPI Filters + Escalation + Cache Anomaly Policy -->
+      <section class="card">
+        <h2 data-i="routingSettings">Price Index Filters &amp; Guardrails</h2>
+        <form id="settings-form" class="form-stack">
+          <div class="field-row">
+            <label>
+              <span data-i="quantization">Quantization</span>
+              <select id="cfg-quant">
+                <option value="any" data-i="quantAny">Any</option>
+                <option value="8">8-bit</option>
+                <option value="4">4-bit</option>
+                <option value="not4" data-i="quantNot4">Exclude 4-bit</option>
+                <option value="other" data-i="quantOther">Exclude 8-bit &amp; 4-bit</option>
+              </select>
+            </label>
+            <label>
+              <span data-i="cacheTolerance">Cache Warning Tolerance (pp)</span>
+              <input id="cfg-tolerance" type="number" min="0" max="100" step="0.5" value="5">
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label>
+              <span data-i="throughputPercentile">Throughput Percentile</span>
+              <select id="cfg-tp-pct">
+                <option value="p50">P50</option>
+                <option value="p75">P75</option>
+                <option value="p90">P90</option>
+                <option value="p95">P95</option>
+                <option value="p99">P99</option>
+              </select>
+            </label>
+            <label>
+              <span data-i="minThroughput">Min Throughput (tps, blank = none)</span>
+              <input id="cfg-tp-min" type="number" min="0" step="1" data-placeholder="noMinPlaceholder" placeholder="No minimum">
+            </label>
+          </div>
+
+          <fieldset class="fieldset">
+            <legend data-i="dataPolicy">Allowed Data Policies (empty = any)</legend>
+            <div class="checks-inline">
+              <label class="check"><input type="checkbox" name="policy" value="private"><span data-i="policyPrivate">Private</span></label>
+              <label class="check"><input type="checkbox" name="policy" value="logs"><span data-i="policyLogs">Logs</span></label>
+              <label class="check"><input type="checkbox" name="policy" value="train"><span data-i="policyTrain">Trains</span></label>
+              <label class="check"><input type="checkbox" name="policy" value="safety"><span data-i="policySafety">Safety</span></label>
+            </div>
+          </fieldset>
+
+          <div class="checks-grid">
+            <label class="check"><input type="checkbox" id="cfg-tiers" checked><span data-i="includeTiers">Include non-standard tiers (flex/priority)</span></label>
+            <label class="check"><input type="checkbox" id="cfg-cancel"><span data-i="streamCancel">Require stream cancellation</span></label>
+            <label class="check"><input type="checkbox" id="cfg-prov-data"><span data-i="providersData">Providers Data mode (endpoint cache rate)</span></label>
+            <label class="check"><input type="checkbox" id="cfg-excl-shortfall"><span data-i="exclShortfall">Pre-exclude below cache threshold</span></label>
+          </div>
+
+          <hr>
+          <h3 data-i="rateLimitSection">429 Rate-Limit Escalation &amp; Pool</h3>
+          <div class="field-row three">
+            <label>
+              <span data-i="initialPool">Initial Pool Size</span>
+              <input id="cfg-init-pool" type="number" min="1" max="10" value="2">
+            </label>
+            <label>
+              <span data-i="errNumerator">429 Trigger Errors</span>
+              <input id="cfg-err-num" type="number" min="1" value="1">
+            </label>
+            <label>
+              <span data-i="errWindow">Window Requests</span>
+              <input id="cfg-err-den" type="number" min="1" value="5">
+            </label>
+          </div>
+
+          <hr>
+          <h3 data-i="cacheGuardSection">Cache-Hit Anomaly Guard</h3>
+          <div class="field-row three">
+            <label>
+              <span data-i="missNumerator">Single-Miss Count</span>
+              <input id="cfg-miss-num" type="number" min="1" value="1">
+            </label>
+            <label>
+              <span data-i="missWindow">Miss Window</span>
+              <input id="cfg-miss-den" type="number" min="1" value="5">
+            </label>
+            <label>
+              <span data-i="minCheckTokens">Min Prompt Tokens</span>
+              <input id="cfg-min-tok" type="number" min="0" step="64" value="1024">
+            </label>
+          </div>
+          <div class="checks-grid">
+            <label class="check"><input type="checkbox" id="cfg-auto-promote"><span data-i="autoPromote">Auto-promote next cheapest within budget cap</span></label>
+            <label class="check"><input type="checkbox" id="cfg-halt-anomaly"><span data-i="haltOnAnomaly">Halt forwarding &amp; return error code on cache anomaly</span></label>
+            <label class="check"><input type="checkbox" id="cfg-os-popup" checked><span data-i="osPopups">Enable native OS popup alerts</span></label>
+          </div>
+
+          <hr>
+          <h3 data-i="budgetSection">Global Budget Basis &amp; Time-for-Price Policy</h3>
+          <div class="field-row">
+            <label>
+              <span data-i="costBasis">Budget Cap Formula Basis</span>
+              <select id="cfg-basis">
+                <option value="per_million_total_tokens" data-i="basisTotal">USD / 1M Total Tokens (In+Out)</option>
+                <option value="mpi_calculator_cost" data-i="basisMpi">MPI Calculator Cost (USD / 1M Input-Eq)</option>
+              </select>
+            </label>
+            <label>
+              <span data-i="overBudgetMode">When Over Period Budget</span>
+              <select id="cfg-over-budget">
+                <option value="reject" data-i="rejectRetry">Reject with Retry-After</option>
+                <option value="wait" data-i="waitCheaper">Wait/Queue for Cheaper Window (up to 1800s)</option>
+              </select>
+            </label>
+          </div>
+
+          <button type="submit" class="btn primary" data-i="saveSettings">Save &amp; Re-rank All Pools</button>
+        </form>
+      </section>
+
+      <!-- Right: Model Selector, Workload, Active Order, Standby Pool, Period Budgets -->
+      <section class="card">
+        <div class="model-bar">
+          <label class="grow">
+            <span data-i="selectModel">Inspect Model Routing Pool</span>
+            <select id="model-select"></select>
+          </label>
+          <input id="model-filter" type="search" list="openrouter-models-list" data-placeholder="modelFilterPlaceholder" placeholder="Filter or author/slug..." class="search-box">
+          <datalist id="openrouter-models-list"></datalist>
+          <button type="button" id="btn-load-model" class="btn ghost" data-i="loadModel">Load Quotes</button>
+        </div>
+
+        <div id="model-detail"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Interactive Real-time Popup Modal for 429 Escalation & Cache Anomaly Alerts -->
+  <div id="alert-modal-backdrop" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <span id="modal-badge" class="badge warn">ALERT</span>
+        <h3 id="modal-title"></h3>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-actions" class="modal-actions"></div>
+    </div>
+  </div>
+</body>
+</html>

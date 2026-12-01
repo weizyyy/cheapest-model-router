@@ -1,0 +1,110 @@
+# Annotated Reference Configuration for `cheapest-model-router`
+# Save as `~/.cheapest-model-router/config.toml` or pass via `--config config.toml`.
+
+[server]
+listen_addr = "127.0.0.1:18420"
+openrouter_base_url = "https://openrouter.ai/api/v1"
+# Optional fallback OpenRouter API key when incoming client requests omit one or pass "cmr-local".
+# Prefer setting `OPENROUTER_API_KEY` in the environment so secrets stay out of config files.
+# openrouter_api_key = "sk-or-v1-..."
+catalog_refresh_secs = 900
+model_index_refresh_secs = 21600
+harness_scan_secs = 120
+enable_os_notifications = true
+request_openrouter_metadata = true
+strip_openrouter_metadata = true
+app_referer = "https://github.com/weizyyy/cheapest-model-router"
+app_title = "Cheapest Model Router"
+
+# All non-period filters from https://github.com/weizyyy/model-price-index
+# (Pricing periods are resolved automatically from the live UTC clock at dispatch time.)
+[filters]
+include_non_standard_tiers = true
+require_stream_cancellation = false
+# "any" | "8" | "4" | "not4" | "other"
+quantization = "any"
+# Subset of ["private", "logs", "train", "safety"]; empty means allow all.
+data_policies = []
+use_providers_data = false
+# Cache warning threshold in percentage points (pp). Shared with runtime cache-anomaly detection.
+cache_warning_tolerance_pp = 5.0
+exclude_below_cache_threshold = false
+
+# Optional minimum throughput filter:
+# [filters.throughput]
+# percentile = "p50"   # "p50" | "p75" | "p90" | "p95" | "p99"
+# minimum_tps = 50.0
+
+[workload]
+lookback_days = 14
+min_sample_input_tokens = 10000
+min_sample_requests = 5
+fallback_output_ratio = 0.03
+fallback_cache_ratio = 0.95
+enabled_harnesses = [
+  "claude_code",
+  "codex",
+  "deepseek_harness",
+  "cline",
+  "roo_code",
+  "kilo_code",
+  "pi_agent",
+  "goose",
+  "continue_dev",
+  "aider",
+  "router_ledger",
+]
+
+[workload.custom_harness_roots]
+# Optional custom session log root overrides:
+# "deepseek_harness" = "~/.dsh/sessions"
+
+[workload.model_aliases]
+# Example: map Claude Code / Codex short names to OpenRouter slugs
+# "sonnet" = "anthropic/claude-sonnet-4.5"
+
+# Optional per-model manual (r, c) workload overrides:
+# [workload.manual_model_workloads."deepseek/deepseek-v3.2"]
+# output_ratio = 0.04
+# cache_ratio = 0.92
+
+[escalation]
+# Initially route to ["lowest", "2nd-lowest"] with `"allow_fallbacks": false`
+initial_pool_size = 2
+# Default 1/5 error rate triggers interactive prompt for 3rd-lowest, then 4th-lowest, etc.
+error_threshold_numerator = 1
+error_threshold_denominator = 5
+counted_status_codes = [429, 502, 503, 529]
+auto_accept_within_budget = false
+
+[cache_anomaly]
+enabled = true
+# Default 1/5 post-initial single-request cache misses triggers eviction after in-flight drain
+single_miss_numerator = 1
+single_miss_denominator = 5
+# Optional consecutive post-initial misses threshold:
+# consecutive_miss_limit = 2
+single_miss_max_hit_ratio = 0.0
+min_prompt_tokens_for_check = 1024
+# Automatically promote next lowest-cost candidate when within current period's budget cap
+auto_promote_within_budget = false
+# Stop forwarding to OpenRouter and return `halt_error_status_code` to harness upon anomaly
+halt_forwarding_on_anomaly = false
+halt_error_status_code = 503
+
+[budgets]
+# "per_million_total_tokens" | "mpi_calculator_cost"
+cost_basis = "per_million_total_tokens"
+# global_max_usd_per_1m = 0.50
+
+[budgets.over_budget_behavior]
+# "reject_with_retry_after" | "wait_for_cheaper_period"
+mode = "reject_with_retry_after"
+# For wait_for_cheaper_period:
+# mode = "wait_for_cheaper_period"
+# max_wait_secs = 1800
+
+# Example per-model & per-pricing-period budget caps (USD per 1M total tokens):
+# [budgets.models."deepseek/deepseek-v4.1-flash-1017"]
+# default_max_usd_per_1m = 0.08
+# period_caps_usd_per_1m = { "period-0" = 0.06, "period-1" = 0.10 }

@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Classify changes
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.classify.outputs.rust }}
+      plugin: ${{ steps.classify.outputs.plugin }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Decide which test jobs are needed
+        id: classify
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base=HEAD^1
+          else
+            base="$BEFORE"
+          fi
+          rust=false plugin=false
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "Initial branch push; running every job."
+            rust=true plugin=true
+          elif changed=$(git diff --name-only "$base" HEAD); then
+            while IFS= read -r path; do
+              case "$path" in
+                "") ;;
+                crates/* | Cargo.toml | Cargo.lock | config.example.toml)
+                  rust=true ;;
+                plugins/dsh-cheapest-model-router/README.md | plugins/dsh-cheapest-model-router/README.zh-CN.md) ;;
+                plugins/dsh-cheapest-model-router/*)
+                  plugin=true ;;
+                docs/* | *.md | llms.txt | LICENSE | .env.example | .gitattributes | .gitignore) ;;
+                .github/ISSUE_TEMPLATE/* | .github/PULL_REQUEST_TEMPLATE.md | .github/dependabot.yml) ;;
+                *)
+                  rust=true plugin=true ;;
+              esac
+            done <<< "$changed"
+            printf '%s\n' "$changed"
+          else
+            echo "Cannot list changed files; running every job."
+            rust=true plugin=true
+          fi
+          echo "rust=$rust plugin=$plugin" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'rust=%s\nplugin=%s\n' "$rust" "$plugin" >> "$GITHUB_OUTPUT"
+
+  rust:
+    name: Rust (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo fmt --all -- --check
+
+      - name: Lint with Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace
+
+  plugin:
+    name: DeepSeek Harness plugin
+    needs: changes
+    if: needs.changes.outputs.plugin == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Run plugin test suite
+        run: node --test plugins/dsh-cheapest-model-router/test/plugin.test.mjs
+
+  all-checks:
+    name: All checks
+    if: always()
+    needs: [changes, rust, plugin]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every required job succeeded
+        if: >-
+          needs.changes.result != 'success' ||
+          contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') ||
+          (needs.rust.result == 'skipped' && needs.changes.outputs.rust != 'false') ||
+          (needs.plugin.result == 'skipped' && needs.changes.outputs.plugin != 'false')
+        run: exit 1

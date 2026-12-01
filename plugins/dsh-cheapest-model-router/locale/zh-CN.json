@@ -1,0 +1,4 @@
+{
+  "title": "最低价模型动态路由 (Cheapest Model Router)",
+  "description": "结合 model-price-index 与本地实际输出比/缓存命中率，向 OpenRouter 当前时段最低价与次低价供应商转发请求，支持 429 阶梯扩容提醒、缓存命中率异常隔离与分时段预算上限。"
+}

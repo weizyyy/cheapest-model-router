@@ -1,0 +1,16 @@
+[package]
+name = "cmr-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Core pricing, workload ratio evaluation, provider pool state machine, and protocol inspection for cheapest-model-router"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+sha2.workspace = true
+hex.workspace = true
+uuid.workspace = true
+regex.workspace = true

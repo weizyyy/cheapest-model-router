@@ -1,0 +1,21 @@
+name: Feature request
+description: Propose a routing capability, filter, or BYOM harness integration
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem or workflow gap would this solve?
+      description: Describe the real usage scenario where current routing, budgeting, or harness support falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds considered

@@ -1,0 +1,59 @@
+name: Bug report
+description: Routing, pricing calculation, harness scanning, or protocol proxying did not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue. English and Chinese are both welcome.
+        Check [docs/troubleshooting.md](https://github.com/weizyyy/cheapest-model-router/blob/main/docs/troubleshooting.md) first, and strip API keys, private paths, and prompt contents before pasting logs.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you expected vs. what actually occurred.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start `cheapest-model-router serve` with filter/budget config ...
+        2. Send request from Claude Code / Codex / DeepSeek Harness ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: dropdown
+    id: wire-protocol
+    attributes:
+      label: Wire protocol / component
+      options:
+        - OpenAI Chat Completions (/v1/chat/completions)
+        - OpenAI Responses API (/v1/responses)
+        - Anthropic Messages API (/v1/messages)
+        - DeepSeek Harness Plugin (dsh-cheapest-model-router)
+        - Local Harness Scanner (scan-harnesses)
+        - Web Control Plane / OS Notifications
+    validations:
+      required: true
+  - type: input
+    id: harness-and-model
+    attributes:
+      label: Client harness and OpenRouter model ID
+      placeholder: Claude Code / deepseek/deepseek-v3.2
+    validations:
+      required: true
+  - type: input
+    id: version-os
+    attributes:
+      label: Version (or commit) and operating system
+      placeholder: v0.1.0, Windows 11 / Ubuntu 24.04 / macOS 15
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or config snippet
+      description: Sanitized `cheapest-model-router` output (`RUST_LOG=debug`) or `config.toml` section.
+      render: text
