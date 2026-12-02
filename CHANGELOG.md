@@ -6,6 +6,10 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- Upgraded Rust workspace dependencies (`toml` 1.2, `axum` 0.8, `tower-http` 0.7, `sha2` 0.11, `ruzstd` 0.9, `dirs` 7.0) and adapted `ruzstd` Zstandard stream decoding and `axum` 0.8 route parameter syntax.
+
 ## [0.1.0] - 2026-12-02
 
 Initial release.

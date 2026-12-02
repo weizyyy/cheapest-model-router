@@ -6,7 +6,7 @@
 
 - **Prebuilt binaries**: Download the archive for Linux (`x86_64`), Windows (`x86_64`), or macOS
   (`aarch64`) from [GitHub Releases](https://github.com/weizyyy/cheapest-model-router/releases).
-- **Build from source**: Rust 1.85+ (stable toolchain).
+- **Build from source**: Rust 1.89+ (stable toolchain).
 
 ```bash
 git clone https://github.com/weizyyy/cheapest-model-router.git

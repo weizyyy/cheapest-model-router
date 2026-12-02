@@ -223,17 +223,18 @@ mod tests {
         )
         .unwrap();
 
-        // 3. DeepSeek Harness sample (`session.v3.jsonl`)
+        // 3. DeepSeek Harness sample (`session.v3.jsonl.zstd` compressed frame)
         let dsh_dir = tmp.join("dsh").join("--proj--").join("sessA");
         fs::create_dir_all(&dsh_dir).unwrap();
-        fs::write(
-            dsh_dir.join("session.v3.jsonl"),
-            concat!(
-                "{\"version\":3,\"createdAt\":1796119200000}\n",
-                "{\"type\":\"assistant/message\",\"seq\":1,\"time\":1796119205000,\"data\":{\"turn\":0,\"step\":0,\"message\":{\"source\":{\"kind\":\"model\",\"provider\":\"openrouter\",\"model\":\"deepseek-v4.1-flash-1017\"}},\"usage\":{\"inputTokens\":1000,\"cacheReadTokens\":9000,\"cacheWriteTokens\":0,\"outputTokens\":200}}}\n"
-            ),
-        )
-        .unwrap();
+        let dsh_raw = concat!(
+            "{\"version\":3,\"createdAt\":1796119200000}\n",
+            "{\"type\":\"assistant/message\",\"seq\":1,\"time\":1796119205000,\"data\":{\"turn\":0,\"step\":0,\"message\":{\"source\":{\"kind\":\"model\",\"provider\":\"openrouter\",\"model\":\"deepseek-v4.1-flash-1017\"}},\"usage\":{\"inputTokens\":1000,\"cacheReadTokens\":9000,\"cacheWriteTokens\":0,\"outputTokens\":200}}}\n"
+        );
+        let dsh_compressed = ruzstd::encoding::compress_to_vec(
+            dsh_raw.as_bytes(),
+            ruzstd::encoding::CompressionLevel::Fastest,
+        );
+        fs::write(dsh_dir.join("session.v3.jsonl.zstd"), dsh_compressed).unwrap();
 
         // 4. Cline sample (`tasks/1001/ui_messages.json`)
         let cline_task = tmp.join("cline_tasks").join("1001");

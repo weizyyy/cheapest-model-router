@@ -19,7 +19,7 @@ English or Chinese. AI coding agents working in this repository should read [AGE
 
 ## Development setup
 
-Prerequisites: Rust 1.85+ (stable toolchain) and Node.js 24+ (for the DeepSeek Harness plugin test
+Prerequisites: Rust 1.89+ (stable toolchain) and Node.js 24+ (for the DeepSeek Harness plugin test
 suite).
 
 ```bash

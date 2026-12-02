@@ -14,7 +14,7 @@
 
 ## 开发环境
 
-前置依赖：Rust 1.85+（stable 工具链）以及 Node.js 24+（用于运行 DeepSeek Harness 插件测试）。
+前置依赖：Rust 1.89+（stable 工具链）以及 Node.js 24+（用于运行 DeepSeek Harness 插件测试）。
 
 ```bash
 git clone https://github.com/weizyyy/cheapest-model-router.git
