@@ -69,8 +69,8 @@ aliased) and `"provider"`.
 
 ## 3. Cost formula, UTC schedules, and budget windows
 
-Given a model's observed output/input ratio $r = \text{output} / \text{total\_input}$ and prompt-cache
-hit ratio $c = \text{cached} / \text{total\_input}$ (or the endpoint's own `cacheHitRate` when
+Given a model's observed output/input ratio $r = \text{output} / \text{total input}$ and prompt-cache
+hit ratio $c = \text{cached} / \text{total input}$ (or the endpoint's own `cacheHitRate` when
 `filters.use_providers_data = true`), the `model-price-index` cost per 1M input tokens is:
 
 $$\text{cost}_{\text{MPI}}(q, r, c) = p_{\text{in}}(1 - c) + p_{\text{cache}} c + p_{\text{out}} r$$

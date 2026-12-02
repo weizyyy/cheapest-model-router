@@ -4,18 +4,13 @@
 
 **Workload-aware OpenRouter provider router for OpenAI Chat, OpenAI Responses, and Anthropic Messages APIs.**
 
-Learns your real output/input ratios ($r$) and prompt-cache hit rates ($c$) from local harnesses, queries live OpenRouter provider quotes and UTC scheduled rates directly, ranks them using the pricing formula and filters of [`weizyyy/model-price-index`](https://github.com/weizyyy/model-price-index), and guards against `429` bottlenecks and silent prompt-cache misses.
-
-[![CI](https://github.com/weizyyy/cheapest-model-router/actions/workflows/ci.yml/badge.svg)](https://github.com/weizyyy/cheapest-model-router/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/rust-1.89%2B-dea584.svg?logo=rust)](Cargo.toml)
-[![Pricing Engine](https://img.shields.io/badge/pricing-model--price--index-0f766e.svg)](https://github.com/weizyyy/model-price-index)
+[![CI](https://github.com/weizyyy/cheapest-model-router/actions/workflows/ci.yml/badge.svg)](https://github.com/weizyyy/cheapest-model-router/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Rust](https://img.shields.io/badge/rust-1.89%2B-dea584.svg?logo=rust)](Cargo.toml) [![Pricing Engine](https://img.shields.io/badge/pricing-model--price--index-0f766e.svg)](https://github.com/weizyyy/model-price-index)
 
 **English** · [简体中文](README.zh-CN.md) · [Documentation](docs/README.md) · [DeepSeek Harness Plugin](plugins/dsh-cheapest-model-router/README.md)
 
 </div>
 
----
+`cheapest-model-router` learns your real output/input ratios ($r$) and prompt-cache hit rates ($c$) from local harnesses, queries live OpenRouter provider quotes and UTC scheduled rates directly, ranks them using the pricing formula and filters of [`weizyyy/model-price-index`](https://github.com/weizyyy/model-price-index), and guards against `429` bottlenecks and silent prompt-cache misses.
 
 ## Why This Exists
 
@@ -24,11 +19,15 @@ Open-weight models on OpenRouter are served by dozens of providers whose real co
 `cheapest-model-router` addresses this as a single self-contained Rust binary (plus a standalone [`@deepseek-ai/dsh`](plugins/dsh-cheapest-model-router/README.md) Cordis plugin) built around **native multi-protocol passthrough**:
 
 - **No cross-protocol schema translation**: OpenRouter natively serves `/api/v1/chat/completions`, `/api/v1/responses`, and `/api/v1/messages`, and accepts `"provider": {"order": [...], "allow_fallbacks": false}` on all three. Forwarding each wire protocol directly rather than translating into Chat Completions preserves protocol-specific fields (`thinking` signatures, `cache_control` breakpoints, `previous_response_id` chains, and native tool blocks).
-- **Exact `model-price-index` math on your real local workload**: Automatically scans local BYOM harnesses over a rolling lookback window to compute per-model $r = \text{output}/\text{total\_input}$ and $c = \text{cached}/\text{total\_input}$, applies your configured quantization, privacy, throughput, stream-cancellation, and tier filters, and injects the two lowest-cost providers for the current UTC minute:
+
+- **Exact `model-price-index` math on your real local workload**: Automatically scans local BYOM harnesses over a rolling lookback window to compute per-model $r = \text{output} / \text{total input}$ and $c = \text{cached} / \text{total input}$, applies your configured quantization, privacy, throughput, stream-cancellation, and tier filters, and injects the two lowest-cost providers for the current UTC minute:
+
   ```json
-  "provider": {
-    "order": ["lowest-tag", "2nd-lowest-tag"],
-    "allow_fallbacks": false
+  {
+    "provider": {
+      "order": ["lowest-tag", "2nd-lowest-tag"],
+      "allow_fallbacks": false
+    }
   }
   ```
 
@@ -46,26 +45,33 @@ Open-weight models on OpenRouter are served by dozens of providers whose real co
 - **Sliding-Window `429` Escalation (`1/5` default)**: When `429` / overload responses across the active pool reach the configured threshold, an interactive alert (native OS dialog + Web UI + DSH plugin event) presents the **3rd-lowest** provider's details and price for one-click expansion, then the **4th-lowest** if the expanded pool saturates again, and so on.
 - **Cache-Hit Anomaly Guard with In-Flight Drain Barrier**:
   - Evaluates post-initial turns (**excluding turn #1** of every session) and triggers when either the session's average cache hit rate trails target $c$ by more than `cache_warning_tolerance_pp` **or** single-request cache misses hit `1/5` (or $K$ consecutive misses).
-  - Waits until all currently streaming requests for that model finish (`in_flight_count == 0` via RAII `InFlightGuard`), then atomically moves the offending provider to the **Standby Pool (`备选库`)** and alerts you: dismiss to keep it excluded, restore manually, auto-promote the next cheapest candidate within your active period's budget (`auto_promote_within_budget`), or halt forwarding and return an HTTP error code to the harness (`halt_forwarding_on_anomaly`).
+  - Waits until all currently streaming requests for that model finish (`in_flight_count == 0` via RAII `InFlightGuard`), then atomically moves the offending provider to the **Standby Pool** (`备选库`) and alerts you: dismiss to keep it excluded, restore manually, auto-promote the next cheapest candidate within your active period's budget (`auto_promote_within_budget`), or halt forwarding and return an HTTP error code to the harness (`halt_forwarding_on_anomaly`).
 - **Per-Model & Per-Pricing-Period Budget Caps**: Set maximum USD per 1M total tokens per model and per scheduled UTC period (`period-0`, `period-1`, or custom UTC windows). When peak-hour rates exceed your cap, either fail fast with `Retry-After` pointing to the next cheaper window or hold background requests asynchronously (`WaitForCheaperPeriod`).
 
 ## Architecture Overview
 
 ```mermaid
-flowchart LR
-    H["BYOM Harnesses<br/>Claude Code · Codex · DSH · Cline/Roo/Kilo · Pi"] -- "OpenAI Chat / Responses<br/>Anthropic Messages" --> P["cmr-server<br/>Passthrough + SSE Tap + InFlightGuard"]
-    S["cmr-harnesses<br/>Read-Only Log Scanners"] -- "(r, c) ratios" --> E["cmr-core<br/>MPI Pricing & Pool State Machine"]
-    M["OpenRouter Public APIs<br/>Live Quotes & UTC Schedules"] --> E
+flowchart TB
+    H["BYOM Harnesses<br/>Claude Code · Codex · DSH · Cline/Roo/Kilo · Pi"]
+    S["cmr-harnesses<br/>Read-Only Log Scanners"]
+    M["OpenRouter Public APIs<br/>Live Quotes & UTC Schedules"]
+    E["cmr-core<br/>MPI Pricing & Pool State Machine"]
+    P["cmr-server<br/>Passthrough + SSE Tap + InFlightGuard"]
+    O["OpenRouter Native APIs<br/>/chat/completions · /responses · /messages"]
+
+    S -- "(r, c) ratios" --> E
+    M -- "Live quotes & schedules" --> E
+    H -- "OpenAI Chat / Responses · Anthropic Messages" --> P
     E <--> P
-    P -- "provider: {order, allow_fallbacks: false}" --> O["OpenRouter Native APIs"]
+    P -- "provider: {order, allow_fallbacks: false}" --> O
 ```
 
-| Component                              | Role                                                                                          |
-| -------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `crates/cmr-core`                      | Pure pricing math, UTC schedule splitter, pool/standby state machine, surgical JSON/SSE tap   |
-| `crates/cmr-harnesses`                 | Read-only local session token scanners across 10 BYOM harnesses + router ledger               |
-| `crates/cmr-server`                    | Single-binary `axum` proxy, OS dialogs, and embedded bilingual (`EN` / `中文`) Control Plane  |
-| `plugins/dsh-cheapest-model-router`    | Standalone `@deepseek-ai/dsh` v1 Cordis plugin (`cordis.patch.yml`, sticky headers, telemetry)|
+| Component                              | Role                                                                                           |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `crates/cmr-core`                      | Pure pricing math, UTC schedule splitter, pool/standby state machine, surgical JSON/SSE tap    |
+| `crates/cmr-harnesses`                 | Read-only local session token scanners across 10 BYOM harnesses + router ledger                |
+| `crates/cmr-server`                    | Single-binary `axum` proxy, OS dialogs, and embedded bilingual (`EN` / `中文`) Control Plane   |
+| `plugins/dsh-cheapest-model-router`    | Standalone `@deepseek-ai/dsh` v1 Cordis plugin (`cordis.patch.yml`, sticky headers, telemetry) |
 
 ## Quick Start
 
@@ -84,11 +90,14 @@ cargo build --release
 Connect your harnesses:
 
 - **Claude Code**:
+
   ```bash
   export ANTHROPIC_BASE_URL="http://127.0.0.1:18420"
   export ANTHROPIC_AUTH_TOKEN="$OPENROUTER_API_KEY"
   ```
+
 - **OpenAI Codex CLI** (`~/.codex/config.toml`):
+
   ```toml
   model_provider = "cmr"
   [model_providers.cmr]
@@ -97,10 +106,13 @@ Connect your harnesses:
   env_key = "OPENROUTER_API_KEY"
   wire_api = "responses"
   ```
+
 - **DeepSeek Harness (`@deepseek-ai/dsh`)**:
+
   ```bash
   npx @deepseek-ai/dsh web --patch ./plugins/dsh-cheapest-model-router/cordis.patch.yml
   ```
+
 - **Cline / Roo Code / Kilo Code / Pi / Goose / Continue / Aider**: Point OpenAI Base URL to `http://127.0.0.1:18420/v1` (or Anthropic Base URL to `http://127.0.0.1:18420`).
 
 ## Documentation
