@@ -8,7 +8,7 @@ Learns your real output/input ratios ($r$) and prompt-cache hit rates ($c$) from
 
 [![CI](https://github.com/weizyyy/cheapest-model-router/actions/workflows/ci.yml/badge.svg)](https://github.com/weizyyy/cheapest-model-router/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/rust-1.85%2B-dea584.svg?logo=rust)](Cargo.toml)
+[![Rust](https://img.shields.io/badge/rust-1.89%2B-dea584.svg?logo=rust)](Cargo.toml)
 [![Pricing Engine](https://img.shields.io/badge/pricing-model--price--index-0f766e.svg)](https://github.com/weizyyy/model-price-index)
 
 **English** · [简体中文](README.zh-CN.md) · [Documentation](docs/README.md) · [DeepSeek Harness Plugin](plugins/dsh-cheapest-model-router/README.md)

@@ -306,8 +306,8 @@ pub fn scan_deepseek_harness_dir(
         };
 
         if is_zstd {
-            // `ruzstd::StreamingDecoder` transparently reads concatenated Zstandard frames.
-            if let Ok(decoder) = ruzstd::StreamingDecoder::new(file) {
+            // `ruzstd::decoding::StreamingDecoder` transparently reads concatenated Zstandard frames.
+            if let Ok(decoder) = ruzstd::decoding::StreamingDecoder::new(file) {
                 parse_dsh_jsonl_reader(BufReader::new(decoder), cutoff, out);
             }
         } else {

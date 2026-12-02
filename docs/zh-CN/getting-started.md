@@ -5,7 +5,7 @@
 ## 1. 环境要求与安装
 
 - **预编译二进制包**：可直接从 [GitHub Releases](https://github.com/weizyyy/cheapest-model-router/releases) 下载适用于 Linux（`x86_64`）、Windows（`x86_64`）或 macOS（`aarch64`）的单文件可执行程序。
-- **从源码构建**：需要 Rust 1.85 及以上稳定版工具链。
+- **从源码构建**：需要 Rust 1.89 及以上稳定版工具链。
 
 ```bash
 git clone https://github.com/weizyyy/cheapest-model-router.git

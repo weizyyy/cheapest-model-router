@@ -73,7 +73,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         // Administrative & Plugin Control Plane
         .route("/api/admin/status", get(get_status))
         .route("/api/admin/events", get(sse_events))
-        .route("/api/admin/alerts/:id/action", post(post_alert_action))
+        .route("/api/admin/alerts/{id}/action", post(post_alert_action))
         .route("/api/admin/pools/mutate", post(post_pool_mutation))
         .route("/api/admin/config", put(put_config))
         .route("/api/admin/harnesses/rescan", post(post_rescan_harnesses))

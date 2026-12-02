@@ -168,7 +168,7 @@ pub struct AlertActionBody {
     pub action: AlertAction,
 }
 
-/// Apply user decision on an alert (`POST /api/admin/alerts/:id/action`).
+/// Apply user decision on an alert (`POST /api/admin/alerts/{id}/action`).
 pub async fn post_alert_action(
     State(state): State<Arc<AppState>>,
     Path(alert_id): Path<String>,
