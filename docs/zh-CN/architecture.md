@@ -50,11 +50,11 @@ OpenRouter 官方已原生支持 `/api/v1/chat/completions`、`/api/v1/responses
 
 ## 3. 比价公式、UTC 分时段费率与预算窗口搜索
 
-给定某模型近期实测输出/总输入比 $r = \text{output} / \text{total\_input}$ 与缓存命中率 $c = \text{cached} / \text{total\_input}$（开启 `filters.use_providers_data` 时改用各端点自身实测的 `cacheHitRate`），`model-price-index` 每百万输入 Token 等效成本为：
+给定某模型近期实测输出/总输入比 $r = \text{output} / \text{total input}$ 与缓存命中率 $c = \text{cached} / \text{total input}$（开启 `filters.use_providers_data` 时改用各端点自身实测的 `cacheHitRate`），`model-price-index` 每百万输入 Token 等效成本为：
 
 $$\text{cost}_{\text{MPI}}(q, r, c) = p_{\text{in}}(1 - c) + p_{\text{cache}} c + p_{\text{out}} r$$
 
-折算为**每百万总 Token（输入 + 输出）**的标准化成本（用于 `per_million_total_tokens` 预算上限比较）为：
+折算为**每百万总 Token**（输入 + 输出）的标准化成本（用于 `per_million_total_tokens` 预算上限比较）为：
 
 $$\text{cost}_{\text{total}}(q, r, c) = \frac{p_{\text{in}}(1 - c) + p_{\text{cache}} c + p_{\text{out}} r}{1 + r}$$
 

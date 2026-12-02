@@ -56,8 +56,8 @@ resolved automatically from the live UTC clock on each request.
 | `lookback_days`           | `u32`                      | `14`                   | Rolling window in days when aggregating local harness session logs                     |
 | `min_sample_input_tokens` | `u64`                      | `10000`                | Minimum observed input tokens for a model before using its observed `(r, c)`           |
 | `min_sample_requests`     | `u64`                      | `5`                    | Minimum observed requests before trusting `(r, c)` (prevents cold-start Turn #1 skew)  |
-| `fallback_output_ratio`   | `f64`                      | `0.03`                 | Fallback $r = \text{output}/\text{total\_input}$ (`3%`, matching `model-price-index`)  |
-| `fallback_cache_ratio`    | `f64`                      | `0.95`                 | Fallback $c = \text{cached}/\text{total\_input}$ (`95%`, matching `model-price-index`) |
+| `fallback_output_ratio`   | `f64`                      | `0.03`                 | Fallback $r = \text{output} / \text{total input}$ (`3%`, matching `model-price-index`)  |
+| `fallback_cache_ratio`    | `f64`                      | `0.95`                 | Fallback $c = \text{cached} / \text{total input}$ (`95%`, matching `model-price-index`) |
 | `enabled_harnesses`       | `string[]`                 | all 11 BYOM scanners   | Subset of `claude_code`, `codex`, `deepseek_harness`, `cline`, `roo_code`, `kilo_code`, `pi_agent`, `goose`, `continue_dev`, `aider`, `router_ledger` |
 | `custom_harness_roots`    | `map<string, path>`        | `{}`                   | Override root log directory for specific harness keys                                  |
 | `model_aliases`           | `map<string, string>`      | `{}`                   | Map client short names (e.g. `"sonnet"`) to canonical OpenRouter `author/slug` IDs     |
