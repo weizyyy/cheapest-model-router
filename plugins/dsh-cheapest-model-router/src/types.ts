@@ -82,16 +82,20 @@ export interface RouterStatusSnapshot {
   }
 }
 
+export interface CordisLoggerLike {
+  info: (...args: any[]) => void
+  warn: (...args: any[]) => void
+  error: (...args: any[]) => void
+}
+
 /** Minimal structural Cordis `Context` contract so the plugin stays decoupled from internal host versions. */
 export interface CordisContextLike {
   on(event: string, listener: (...args: any[]) => any): () => void
   emit?(event: string, ...args: any[]): void
   effect?(setup: () => () => void): void
-  logger?: (name: string) => {
-    info: (...args: any[]) => void
-    warn: (...args: any[]) => void
-    error: (...args: any[]) => void
-  }
+  provide?(name: string): void
+  inject?(deps: readonly string[], callback: (ctx: CordisContextLike) => void): (() => void) | unknown
+  logger?: CordisLoggerLike | ((name: string) => CordisLoggerLike)
   tools?: {
     register?: (definition: Record<string, unknown>) => (() => void) | void
   }

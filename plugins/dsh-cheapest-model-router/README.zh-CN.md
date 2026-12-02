@@ -7,7 +7,7 @@
 ## 核心能力
 
 1. **非侵入式网关路由挂载（`cordis.patch.yml`）**：
-   - 通过 `@deepseek-ai/dsh-llm-pi-ai/provider` 独立行挂载 `cheapest-router`（OpenAI 协议）与 `cheapest-router-messages`（Anthropic Messages 协议），直接指向本地 `cheapest-model-router` 网关，不会覆盖用户在 Models 页面配置的其他供应商字典。
+   - 在 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers` 字典中声明 `cheapest-router`（OpenAI 协议）与 `cheapest-router-messages`（Anthropic Messages 协议）指向本地 `cheapest-model-router` 网关，与用户设置层按路由键合并。
 2. **不改动提示词前缀的会话粘性请求头（`llm-pi-ai/request-headers`）**：
    - 通过同步瀑布流钩子在传输层注入 `x-session-id` 与 `x-harness-name: deepseek-harness`，不改动任何模型可见消息前缀，保持上游 KV 缓存前缀一致。
 3. **实时会话 Token 与缓存命中率上报（`session/event`）**：

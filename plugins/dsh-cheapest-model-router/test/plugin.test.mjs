@@ -11,7 +11,8 @@ test('manifest conforms to @deepseek-ai/dsh-package-manifest v1 contract', async
   assert.equal(pkg.dsh?.bundle?.patch, './cordis.patch.yml')
 
   const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-  assert.match(patch, /@deepseek-ai\/dsh-llm-pi-ai\/provider/)
+  assert.match(patch, /- id: llm-pi-ai/)
+  assert.match(patch, /providers:\s*\n\s*cheapest-router:/)
   assert.match(patch, /dsh-cheapest-model-router/)
 })
 
@@ -144,10 +145,18 @@ test('Cordis plugin hooks request headers, streams disjoint DSH telemetry, bridg
   // 3. Verify SSE alert arrived on Cordis bus
   assert.ok(emitted.some(([ev, a]) => ev === 'cheapest-router/alert' && a.id === 'alert-99'))
 
-  // 4. Verify registered DSH tools work
-  const statusRes = JSON.parse(await registeredTools.get('cmr_router_status').execute({}))
+  // 4. Verify registered DSH tools conform to ToolDefinition.output & return canonical JSON objects
+  const statusTool = registeredTools.get('cmr_router_status')
+  assert.equal(statusTool.output?.schema?.type, 'object')
+  const statusRes = await statusTool.execute({})
   assert.equal(statusRes.pools.length, 1)
-  await registeredTools.get('cmr_router_manage').execute({
+  const rendered = statusTool.output.render({}, statusRes)
+  assert.equal(rendered[0].type, 'text')
+  assert.equal(JSON.parse(rendered[0].text).pools.length, 1)
+
+  const manageTool = registeredTools.get('cmr_router_manage')
+  assert.equal(manageTool.output?.schema?.type, 'object')
+  await manageTool.execute({
     alertId: 'alert-99',
     alertAction: 'accept_candidate',
   })

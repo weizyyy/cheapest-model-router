@@ -414,29 +414,24 @@ async fn forward_inference(
             HeaderValue::from_static("no-cache, no-transform"),
         );
         let byte_stream = up_resp.bytes_stream();
+        let settlement = SseStreamSettlement {
+            tap: Some(tap),
+            guard,
+        };
         let tapped_stream = futures_util::stream::unfold(
-            (byte_stream, Some((tap, guard))),
-            |(mut inner, mut telemetry_pair)| async move {
+            (byte_stream, settlement),
+            |(mut inner, mut settlement)| async move {
                 match inner.next().await {
                     Some(Ok(chunk)) => {
-                        if let Some((ref mut tap, _)) = telemetry_pair {
-                            tap.feed_sse_bytes(&chunk);
-                        }
-                        Some((Ok::<Bytes, std::io::Error>(chunk), (inner, telemetry_pair)))
+                        settlement.feed(&chunk);
+                        Some((Ok::<Bytes, std::io::Error>(chunk), (inner, settlement)))
                     }
                     Some(Err(err)) => {
-                        if let Some((tap, Some(g))) = telemetry_pair.take() {
-                            g.settle(tap.finish(true));
-                        }
-                        Some((Err(std::io::Error::other(err)), (inner, None)))
+                        settlement.settle(true);
+                        Some((Err(std::io::Error::other(err)), (inner, settlement)))
                     }
                     None => {
-                        if let Some((tap, maybe_guard)) = telemetry_pair.take() {
-                            let report = tap.finish(false);
-                            if let Some(g) = maybe_guard {
-                                g.settle(report);
-                            }
-                        }
+                        settlement.settle(false);
                         None
                     }
                 }
@@ -538,6 +533,43 @@ fn extract_api_key(headers: &HeaderMap, configured_fallback: Option<&str>) -> Op
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
+}
+
+struct SseStreamSettlement {
+    tap: Option<ResponseTelemetryTap>,
+    guard: Option<InFlightGuard>,
+}
+
+impl SseStreamSettlement {
+    fn feed(&mut self, chunk: &[u8]) {
+        if let Some(ref mut tap) = self.tap {
+            tap.feed_sse_bytes(chunk);
+        }
+    }
+
+    fn settle(&mut self, client_cancelled: bool) {
+        if let Some(tap) = self.tap.take() {
+            let report = tap.finish(client_cancelled);
+            if let Some(g) = self.guard.take() {
+                g.settle(report);
+            }
+        }
+    }
+}
+
+impl Drop for SseStreamSettlement {
+    fn drop(&mut self) {
+        if let Some(tap) = self.tap.take() {
+            // If downstream closed its socket immediately after receiving the terminal SSE event
+            // (`[DONE]`, `message_stop`, `response.completed`, or final `usage` chunk) before
+            // Hyper polled upstream EOF one last time, commit the usage cleanly (`!saw_stream_done`).
+            let cancelled = !tap.saw_stream_done();
+            let report = tap.finish(cancelled);
+            if let Some(g) = self.guard.take() {
+                g.settle(report);
+            }
+        }
+    }
 }
 
 fn dialect_error_response(

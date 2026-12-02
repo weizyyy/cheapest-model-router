@@ -107,8 +107,8 @@ stateDiagram-v2
    originating session ID), Claude Code `metadata.user_id`, or a SHA-256 fingerprint of the first
    user turn. Turn #1 of every session is recorded as warm-up and never penalized for `0` cached
    tokens.
-2. **Dual cache-anomaly triggers** (evaluated on turn $\ge 2$ when `total_input >= min_prompt_tokens_for_check`):
-   - Session cumulative post-turn-1 average cache hit rate falls below
+2. **Dual cache-anomaly triggers** (evaluated on turn $\ge 2$ when the cache-eligible prefix `min(total_input, prev_max_context)` meets `min_prompt_tokens_for_check`, so newly appended tool/file tokens on a turn do not cause false shortfalls):
+   - Session cumulative post-turn-1 average cache hit rate over cache-eligible prefix tokens falls below
      `target_c - cache_warning_tolerance_pp / 100`, **or**
    - Single-request misses (`hit_ratio <= single_miss_max_hit_ratio`) reach `single_miss_numerator / single_miss_denominator`
      (default `1/5`) or `consecutive_miss_limit`.

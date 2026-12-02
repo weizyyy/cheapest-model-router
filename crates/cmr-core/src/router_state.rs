@@ -129,6 +129,9 @@ struct PendingCacheEviction {
 #[derive(Debug, Clone, Default)]
 struct SessionCacheTracker {
     turn_count: u64,
+    /// Maximum context length (`input + output`) already sent to upstream in completed turns of this session.
+    /// Bounds the cache-eligible input prefix on subsequent turns when large new files/tool outputs are appended.
+    max_seen_context_tokens: u64,
     post_first_input_tokens: u64,
     post_first_cached_tokens: u64,
     last_updated: Option<DateTime<Utc>>,
@@ -957,6 +960,7 @@ impl RouterEngine {
                     &tag,
                     report.total_input_tokens,
                     report.cached_input_tokens.min(report.total_input_tokens),
+                    report.output_tokens,
                     now,
                 );
             }
@@ -1105,6 +1109,7 @@ impl RouterEngine {
         provider_tag: &str,
         total_input: u64,
         cached_input: u64,
+        output_tokens: u64,
         now: DateTime<Utc>,
     ) {
         // Bound session tracker table size gracefully.
@@ -1122,22 +1127,40 @@ impl RouterEngine {
         }
         session.turn_count += 1;
         session.last_updated = Some(now);
+        let next_context_watermark = total_input.saturating_add(output_tokens);
 
         // Exclude the first turn of each session (no upstream prefix cache exists yet).
         if session.turn_count == 1 {
+            session.max_seen_context_tokens =
+                session.max_seen_context_tokens.max(next_context_watermark);
             return;
         }
 
-        // Skip tiny auxiliary requests below provider minimum cacheable prompt threshold.
-        if total_input < self.config.cache_anomaly.min_prompt_tokens_for_check {
+        // Only tokens up to the previously established context watermark (`prev_input + prev_output`)
+        // could physically exist in an upstream KV cache; brand-new file reads or tool outputs
+        // appended on this turn cannot be cached on their first appearance.
+        let cache_eligible_input = if session.max_seen_context_tokens > 0 {
+            total_input
+                .min(session.max_seen_context_tokens)
+                .max(cached_input)
+        } else {
+            total_input
+        };
+        session.max_seen_context_tokens =
+            session.max_seen_context_tokens.max(next_context_watermark);
+
+        // Skip requests whose cache-eligible prefix is below provider minimum cacheable prompt threshold.
+        if cache_eligible_input < self.config.cache_anomaly.min_prompt_tokens_for_check {
             return;
         }
 
-        session.post_first_input_tokens =
-            session.post_first_input_tokens.saturating_add(total_input);
+        let bounded_cached = cached_input.min(cache_eligible_input);
+        session.post_first_input_tokens = session
+            .post_first_input_tokens
+            .saturating_add(cache_eligible_input);
         session.post_first_cached_tokens = session
             .post_first_cached_tokens
-            .saturating_add(cached_input);
+            .saturating_add(bounded_cached);
         let session_avg_cache =
             session.post_first_cached_tokens as f64 / session.post_first_input_tokens.max(1) as f64;
 
@@ -1171,8 +1194,8 @@ impl RouterEngine {
         };
 
         let tolerance = (self.config.filters.cache_warning_tolerance_pp / 100.0).clamp(0.0, 1.0);
-        let single_hit_ratio = cached_input as f64 / total_input as f64;
-        let is_single_miss = cached_input == 0
+        let single_hit_ratio = bounded_cached as f64 / cache_eligible_input.max(1) as f64;
+        let is_single_miss = bounded_cached == 0
             || single_hit_ratio <= self.config.cache_anomaly.single_miss_max_hit_ratio + EPSILON;
 
         let miss_denom = self.config.cache_anomaly.single_miss_denominator.max(1) as usize;
@@ -1261,6 +1284,12 @@ impl RouterEngine {
         let tolerance_pp = self.config.filters.cache_warning_tolerance_pp;
         let initial_slots = self.config.escalation.initial_pool_size.max(1);
 
+        let pre_refresh_active: std::collections::HashSet<String> = self
+            .pools
+            .get(model_id)
+            .map(|p| p.active_order.iter().cloned().collect())
+            .unwrap_or_default();
+
         if self
             .pools
             .get(model_id)
@@ -1278,8 +1307,9 @@ impl RouterEngine {
 
         for ev in pending {
             let pool = self.pools.get_mut(model_id).expect("pool exists");
-            let prev_active_set: std::collections::HashSet<String> =
+            let mut prev_active_set: std::collections::HashSet<String> =
                 pool.active_order.iter().cloned().collect();
+            prev_active_set.extend(pre_refresh_active.iter().cloned());
             let was_active = prev_active_set.contains(&ev.tag);
             let last_offer = pool
                 .all_offers
@@ -1866,5 +1896,81 @@ mod tests {
             }
             other => panic!("expected ForwardWithOrder, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn large_tool_output_growth_does_not_false_evict_healthy_prefix_cache() {
+        let now = Utc::now();
+        let mut engine = RouterEngine::new(RouterConfig::default());
+        engine.update_catalog(vec![four_provider_model()], now);
+
+        // Step 1: 9,943 input tokens + 92 output tokens -> 10,035 cacheable context watermark.
+        let t1 = match engine.prepare_dispatch("deepseek/deepseek-v4", "dsh-sess", now) {
+            DispatchPlan::ForwardWithOrder { ticket, .. } => ticket,
+            _ => unreachable!(),
+        };
+        assert!(engine
+            .complete_request(
+                &t1,
+                &CompletedRequestReport {
+                    http_status: 200,
+                    served_provider: Some("Alpha".to_string()),
+                    total_input_tokens: 9_943,
+                    cached_input_tokens: 0,
+                    output_tokens: 92,
+                    ..Default::default()
+                },
+                now,
+            )
+            .is_empty());
+
+        // Step 2: Agent reads a 20KB file (`total_input = 28,945`), hitting 9,984 / 10,035 (99.5%)
+        // of the previously sent prefix. Must NOT false-evict Alpha!
+        let t2 = match engine.prepare_dispatch("deepseek/deepseek-v4", "dsh-sess", now) {
+            DispatchPlan::ForwardWithOrder { ticket, .. } => ticket,
+            _ => unreachable!(),
+        };
+        let a2 = engine.complete_request(
+            &t2,
+            &CompletedRequestReport {
+                http_status: 200,
+                served_provider: Some("Alpha".to_string()),
+                total_input_tokens: 28_945,
+                cached_input_tokens: 9_984,
+                output_tokens: 414,
+                ..Default::default()
+            },
+            now,
+        );
+        assert!(
+            a2.is_empty(),
+            "99.5% hit on cache-eligible prefix must not trigger false eviction when new tool output is appended"
+        );
+        assert!(!engine.pools["deepseek/deepseek-v4"]
+            .standby_pool
+            .contains_key("alpha/fp8"));
+
+        // Step 3: Now watermark is 29,359 tokens. If Alpha suddenly drops to 5,000 / 29,359 (17.0%)
+        // on the next turn, it MUST be evicted as a genuine cache shortfall.
+        let t3 = match engine.prepare_dispatch("deepseek/deepseek-v4", "dsh-sess", now) {
+            DispatchPlan::ForwardWithOrder { ticket, .. } => ticket,
+            _ => unreachable!(),
+        };
+        let a3 = engine.complete_request(
+            &t3,
+            &CompletedRequestReport {
+                http_status: 200,
+                served_provider: Some("Alpha".to_string()),
+                total_input_tokens: 29_600,
+                cached_input_tokens: 5_000,
+                output_tokens: 200,
+                ..Default::default()
+            },
+            now,
+        );
+        assert_eq!(a3.len(), 1);
+        assert!(engine.pools["deepseek/deepseek-v4"]
+            .standby_pool
+            .contains_key("alpha/fp8"));
     }
 }

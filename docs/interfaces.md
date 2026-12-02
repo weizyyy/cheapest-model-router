@@ -65,7 +65,7 @@ wire schemas while injecting `"provider": {"order": [...], "allow_fallbacks": fa
 ## 5. DeepSeek Harness plugin contract (`dsh-cheapest-model-router`)
 
 - **Manifest**: `package.json` `dsh: { manifestVersion: 1, bundle: { patch: "./cordis.patch.yml", listedByDefault: true } }`.
-- **Route registration**: `@deepseek-ai/dsh-llm-pi-ai/provider` rows (`cheapest-router` for OpenAI + `cheapest-router-messages` for Anthropic Messages) pointing to the local router, plus optional `cmr_router_status` / `cmr_router_manage` agent tools.
+- **Route registration**: `@deepseek-ai/dsh-llm-pi-ai` `providers` dictionary entries (`cheapest-router` for OpenAI + `cheapest-router-messages` for Anthropic Messages) pointing to the local router, plus optional `cmr_router_status` / `cmr_router_manage` agent tools (`ToolDefinition.output` JSON object schema).
 - **Hooks**:
   - `llm-pi-ai/request-headers` (synchronous waterfall): injects `x-session-id` per DSH session.
   - `session/event` (`assistant/message`): computes `totalInput = input + cacheRead + cacheWrite`

@@ -223,18 +223,20 @@ mod tests {
         )
         .unwrap();
 
-        // 3. DeepSeek Harness sample (`session.v3.jsonl.zstd` compressed frame)
+        // 3. DeepSeek Harness sample (`session.v4.jsonl.zstd` multi-frame concatenated Zstd container)
         let dsh_dir = tmp.join("dsh").join("--proj--").join("sessA");
         fs::create_dir_all(&dsh_dir).unwrap();
-        let dsh_raw = concat!(
-            "{\"version\":3,\"createdAt\":1796119200000}\n",
-            "{\"type\":\"assistant/message\",\"seq\":1,\"time\":1796119205000,\"data\":{\"turn\":0,\"step\":0,\"message\":{\"source\":{\"kind\":\"model\",\"provider\":\"openrouter\",\"model\":\"deepseek-v4.1-flash-1017\"}},\"usage\":{\"inputTokens\":1000,\"cacheReadTokens\":9000,\"cacheWriteTokens\":0,\"outputTokens\":200}}}\n"
-        );
-        let dsh_compressed = ruzstd::encoding::compress_to_vec(
-            dsh_raw.as_bytes(),
+        let dsh_frame1 = ruzstd::encoding::compress_to_vec(
+            "{\"type\":\"session\",\"version\":4,\"id\":\"sessA\",\"createdAt\":1796119200000,\"isSeeded\":false,\"delegationDepth\":0}\n".as_bytes(),
             ruzstd::encoding::CompressionLevel::Fastest,
         );
-        fs::write(dsh_dir.join("session.v3.jsonl.zstd"), dsh_compressed).unwrap();
+        let dsh_frame2 = ruzstd::encoding::compress_to_vec(
+            "{\"type\":\"assistant/message\",\"seq\":1,\"time\":1796119205000,\"data\":{\"turn\":0,\"step\":0,\"message\":{\"source\":{\"kind\":\"model\",\"provider\":\"cheapest-router\",\"model\":\"deepseek-v4.1-flash-1017\"}},\"usage\":{\"inputTokens\":1000,\"cacheReadTokens\":9000,\"cacheWriteTokens\":0,\"outputTokens\":200}}}\n".as_bytes(),
+            ruzstd::encoding::CompressionLevel::Fastest,
+        );
+        let mut dsh_compressed = dsh_frame1;
+        dsh_compressed.extend_from_slice(&dsh_frame2);
+        fs::write(dsh_dir.join("session.v4.jsonl.zstd"), dsh_compressed).unwrap();
 
         // 4. Cline sample (`tasks/1001/ui_messages.json`)
         let cline_task = tmp.join("cline_tasks").join("1001");

@@ -76,8 +76,8 @@ stateDiagram-v2
 ```
 
 1. **排除会话首条请求**：按优先级从 `x-session-id`、`session_id`、`prompt_cache_key`、OpenAI Responses 的 `previous_response_id` 响应链（自动关联回初始会话标识）、Claude Code `metadata.user_id` 或首轮对话 SHA-256 指纹识别会话；每个会话的第 1 条请求仅作预热记录，不计入缓存未命中统计。
-2. **双重缓存异常判据**（第 2 条起且 `total_input >= min_prompt_tokens_for_check` 时评估）：
-   - 会话累计（不含首条）平均缓存命中率低于 `target_c - cache_warning_tolerance_pp / 100`；**或**
+2. **双重缓存异常判据**（第 2 条起且可命中前缀 `min(total_input, prev_max_context) >= min_prompt_tokens_for_check` 时评估，避免当轮新追加的大文件/工具输出造成误判）：
+   - 会话累计（不含首条）在可命中前缀上的平均缓存命中率低于 `target_c - cache_warning_tolerance_pp / 100`；**或**
    - 单条请求未命中频率达到 `single_miss_numerator / single_miss_denominator`（默认 `1/5`）或达到 `consecutive_miss_limit` 连续未命中上限。
 3. **RAII 在途排空屏障（`InFlightGuard`）**：每条代理请求进入时递增 `in_flight_count`，并在响应或 SSE 流结束（含客户端中途取消或上游报错）触发 `Drop` 时递减。一旦归零，立即原子执行 `pending_evictions`：将异常供应商移入**备选库（`standby_pool`）**，按配置执行预算内自动顺延或停发熔断，使下一条新请求立刻采用更新后的 `provider.order`。
 
