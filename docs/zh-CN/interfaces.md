@@ -60,7 +60,7 @@
 ## 5. DeepSeek Harness 标准插件契约（`dsh-cheapest-model-router`）
 
 - **插件清单**：`package.json` 声明 `dsh: { manifestVersion: 1, bundle: { patch: "./cordis.patch.yml", listedByDefault: true } }`。
-- **路由注册**：通过 `@deepseek-ai/dsh-llm-pi-ai/provider` 无侵入式注入 `cheapest-router`（OpenAI 协议）与 `cheapest-router-messages`（Anthropic Messages 协议）条目，并在宿主支持时自动注册 `cmr_router_status` / `cmr_router_manage` 工具。
+- **路由注册**：通过 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers` 字典（与用户设置按路由键合并）声明 `cheapest-router`（OpenAI 协议）与 `cheapest-router-messages`（Anthropic Messages 协议）条目，并在宿主支持时自动注册符合 `ToolDefinition.output` 规范的 `cmr_router_status` / `cmr_router_manage` 工具。
 - **生命周期钩子**：
   - `llm-pi-ai/request-headers`（同步瀑布流钩子）：按 DSH 会话自动注入 `x-session-id`。
   - `session/event`（监听 `assistant/message`）：对未走本地网关路由的 DSH 会话按分离式口径计算 `totalInput = input + cacheRead + cacheWrite` 并上报至 `POST /api/admin/telemetry/ingest`（已走 `routePrefixes` 代理路由的请求由网关直接采集，不重复上报）。

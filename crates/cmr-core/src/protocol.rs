@@ -249,6 +249,7 @@ pub struct ResponseTelemetryTap {
     dialect: ApiDialect,
     http_status: u16,
     line_buf: Vec<u8>,
+    saw_stream_done: bool,
     response_id: Option<String>,
     served_provider: Option<String>,
     upstream_attempts: Vec<(String, u16)>,
@@ -270,6 +271,7 @@ impl ResponseTelemetryTap {
             dialect,
             http_status,
             line_buf: Vec::with_capacity(1024),
+            saw_stream_done: false,
             response_id: None,
             served_provider: None,
             upstream_attempts: Vec::new(),
@@ -282,6 +284,13 @@ impl ResponseTelemetryTap {
             oai_cache_write: 0,
             oai_output: 0,
         }
+    }
+
+    /// Whether the SSE stream has already emitted a terminal completion marker or final usage chunk.
+    /// Used so downstream clients that close their socket immediately upon reading `[DONE]` /
+    /// `message_stop` / `response.completed` are not misclassified as mid-stream cancellations.
+    pub fn saw_stream_done(&self) -> bool {
+        self.saw_stream_done
     }
 
     /// Record a provider name from response headers (e.g. `x-openrouter-provider`) if present.
@@ -382,7 +391,11 @@ impl ResponseTelemetryTap {
             return;
         };
         let payload = data.trim();
-        if payload.is_empty() || payload == "[DONE]" {
+        if payload.is_empty() {
+            return;
+        }
+        if payload == "[DONE]" {
+            self.saw_stream_done = true;
             return;
         }
         if let Ok(val) = serde_json::from_str::<Value>(payload) {
@@ -423,9 +436,13 @@ impl ResponseTelemetryTap {
             }
         }
 
-        // 2. Dialect usage extraction
+        // 2. Dialect usage & terminal SSE event extraction
+        let ev_type = obj.get("type").and_then(Value::as_str);
         match self.dialect {
             ApiDialect::AnthropicMessages => {
+                if ev_type == Some("message_stop") {
+                    self.saw_stream_done = true;
+                }
                 // Non-streaming or `message_delta` top-level `usage`
                 if let Some(u) = obj.get("usage").and_then(Value::as_object) {
                     self.ingest_anthropic_usage(u);
@@ -450,9 +467,23 @@ impl ResponseTelemetryTap {
             ApiDialect::OpenAiChatCompletions => {
                 if let Some(u) = obj.get("usage").and_then(Value::as_object) {
                     self.ingest_openai_usage(u);
+                    if self.oai_total_input > 0 || self.oai_output > 0 {
+                        self.saw_stream_done = true;
+                    }
                 }
             }
             ApiDialect::OpenAiResponses => {
+                if matches!(
+                    ev_type,
+                    Some(
+                        "response.completed"
+                            | "response.done"
+                            | "response.incomplete"
+                            | "response.failed"
+                    )
+                ) {
+                    self.saw_stream_done = true;
+                }
                 if let Some(u) = obj.get("usage").and_then(Value::as_object) {
                     self.ingest_openai_usage(u);
                 }
@@ -598,9 +629,11 @@ mod tests {
         anth_tap.feed_sse_bytes(
             b"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"provider\":\"Venice\",\"usage\":{\"input_tokens\":200,\"cache_read_input_tokens\":9800,\"cache_creation_input_tokens\":0,\"output_tokens\":1}}}\n\n",
         );
+        assert!(!anth_tap.saw_stream_done());
         anth_tap.feed_sse_bytes(
-            b"event: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":145}}\n\n",
+            b"event: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":145}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
         );
+        assert!(anth_tap.saw_stream_done());
         let rep = anth_tap.finish(false);
         assert_eq!(rep.served_provider.as_deref(), Some("Venice"));
         assert_eq!(rep.total_input_tokens, 10_000);
@@ -611,6 +644,7 @@ mod tests {
         resp_tap.feed_sse_bytes(
             b"data: {\"type\":\"response.completed\",\"response\":{\"provider\":\"Together\",\"usage\":{\"input_tokens\":5000,\"input_tokens_details\":{\"cached_tokens\":4500},\"output_tokens\":200}}}\n\n",
         );
+        assert!(resp_tap.saw_stream_done());
         let rep2 = resp_tap.finish(false);
         assert_eq!(rep2.served_provider.as_deref(), Some("Together"));
         assert_eq!(rep2.total_input_tokens, 5_000);

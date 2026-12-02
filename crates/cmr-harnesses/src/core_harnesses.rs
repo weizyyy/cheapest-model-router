@@ -301,19 +301,136 @@ pub fn scan_deepseek_harness_dir(
             .and_then(|e| e.to_str())
             .is_some_and(|e| e.eq_ignore_ascii_case("zstd") || e.eq_ignore_ascii_case("zst"));
 
-        let Ok(file) = File::open(&file_path) else {
-            continue;
-        };
-
         if is_zstd {
-            // `ruzstd::decoding::StreamingDecoder` transparently reads concatenated Zstandard frames.
-            if let Ok(decoder) = ruzstd::decoding::StreamingDecoder::new(file) {
-                parse_dsh_jsonl_reader(BufReader::new(decoder), cutoff, out);
+            let mut compressed = Vec::new();
+            if File::open(&file_path)
+                .and_then(|mut f| f.read_to_end(&mut compressed))
+                .is_ok()
+            {
+                let decoded = decode_concatenated_zstd_frames(&compressed);
+                if !decoded.is_empty() {
+                    parse_dsh_jsonl_reader(BufReader::new(decoded.as_slice()), cutoff, out);
+                }
             }
-        } else {
+        } else if let Ok(file) = File::open(&file_path) {
             parse_dsh_jsonl_reader(BufReader::new(file), cutoff, out);
         }
     }
+}
+
+/// Decode a concatenated Zstandard container (`@deepseek-ai/dsh-session-persistence-jsonl` appends
+/// an independent checksummed Zstd frame per header/event batch). Also skips RFC 8878 skippable
+/// frames (`0x184D2A50..=0x184D2A5F`) and tolerates a torn trailing frame at EOF.
+fn decode_concatenated_zstd_frames(buf: &[u8]) -> Vec<u8> {
+    const ZSTD_MAGIC: u32 = 0xFD2F_B528;
+    const SKIPPABLE_MIN: u32 = 0x184D_2A50;
+    const SKIPPABLE_MAX: u32 = 0x184D_2A5F;
+
+    let mut out = Vec::new();
+    let mut offset = 0usize;
+
+    while offset + 4 <= buf.len() {
+        let magic = u32::from_le_bytes([
+            buf[offset],
+            buf[offset + 1],
+            buf[offset + 2],
+            buf[offset + 3],
+        ]);
+        if (SKIPPABLE_MIN..=SKIPPABLE_MAX).contains(&magic) {
+            if offset + 8 > buf.len() {
+                break;
+            }
+            let skip_len = u32::from_le_bytes([
+                buf[offset + 4],
+                buf[offset + 5],
+                buf[offset + 6],
+                buf[offset + 7],
+            ]) as usize;
+            let Some(next_off) = offset.checked_add(8).and_then(|v| v.checked_add(skip_len)) else {
+                break;
+            };
+            if next_off > buf.len() {
+                break;
+            }
+            offset = next_off;
+            continue;
+        }
+        if magic != ZSTD_MAGIC {
+            break;
+        }
+        let Some(frame_end) = scan_single_zstd_frame_end(buf, offset) else {
+            break;
+        };
+        if let Ok(mut decoder) = ruzstd::decoding::StreamingDecoder::new(&buf[offset..frame_end]) {
+            let _ = decoder.read_to_end(&mut out);
+        }
+        offset = frame_end;
+    }
+
+    out
+}
+
+/// Walk RFC 8878 frame & block headers to find the exact end offset of one complete Zstandard frame.
+/// Returns `None` if the frame is truncated at EOF or structurally malformed.
+fn scan_single_zstd_frame_end(buf: &[u8], start: usize) -> Option<usize> {
+    let mut pos = start.checked_add(4)?;
+    let descriptor = *buf.get(pos)?;
+    pos += 1;
+    // Reserved bits 3..=4 must be zero in a valid Zstd frame header descriptor.
+    if (descriptor & 0x18) != 0 {
+        return None;
+    }
+    let fcs_flag = descriptor >> 6;
+    let single_segment = (descriptor & 0x20) != 0;
+    let has_checksum = (descriptor & 0x04) != 0;
+    let dict_flag = descriptor & 0x03;
+    let dict_bytes: usize = match dict_flag {
+        0 => 0,
+        1 => 1,
+        2 => 2,
+        _ => 4,
+    };
+    let fcs_bytes: usize = if fcs_flag == 0 {
+        usize::from(single_segment)
+    } else {
+        1usize << fcs_flag
+    };
+    let extra_hdr = usize::from(!single_segment) + dict_bytes + fcs_bytes;
+    pos = pos.checked_add(extra_hdr)?;
+    if pos > buf.len() {
+        return None;
+    }
+
+    loop {
+        if pos.checked_add(3)? > buf.len() {
+            return None;
+        }
+        let block_hdr =
+            (buf[pos] as u32) | ((buf[pos + 1] as u32) << 8) | ((buf[pos + 2] as u32) << 16);
+        pos += 3;
+        let last_block = (block_hdr & 1) != 0;
+        let block_type = (block_hdr >> 1) & 0x03;
+        if block_type == 0x03 {
+            return None;
+        }
+        let block_size = (block_hdr >> 3) as usize;
+        let payload_bytes = if block_type == 0x01 { 1 } else { block_size };
+        pos = pos.checked_add(payload_bytes)?;
+        if pos > buf.len() {
+            return None;
+        }
+        if last_block {
+            break;
+        }
+    }
+
+    if has_checksum {
+        pos = pos.checked_add(4)?;
+        if pos > buf.len() {
+            return None;
+        }
+    }
+    Some(pos)
 }
 
 fn parse_dsh_session_generation(filename: &str) -> Option<u32> {
@@ -346,7 +463,8 @@ fn parse_dsh_jsonl_reader<R: Read>(
 
         if ev_type == "request/header" {
             if let Some(m) = data
-                .get("header")
+                .get("config")
+                .or_else(|| data.get("header"))
                 .or(Some(data))
                 .and_then(|h| h.get("model"))
                 .and_then(Value::as_str)

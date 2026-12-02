@@ -1,17 +1,18 @@
 # DeepSeek Harness Bundle Patch for Cheapest Model Router
-# Adds non-destructive pi-ai gateway routes pointing to the local Rust router
-# and mounts the Cordis telemetry, session-header, and alert-bridge plugin.
-- insert:
-    - id: llm-pi-ai-cheapest-router
-      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
-      config:
-        provider: cheapest-router
+# Configures pi-ai gateway routes pointing to the local Rust router on the
+# shared `llm-pi-ai` adapter (settings merge per provider key) and mounts the
+# Cordis telemetry, session-header, and alert-bridge plugin.
+- id: llm-pi-ai
+  config:
+    providers:
+      cheapest-router:
         displayName: Cheapest Model Router (OpenRouter)
         apiKeyEnv: OPENROUTER_API_KEY
         api: openai-completions
         baseURL: http://127.0.0.1:18420/v1
         compat:
-          thinkingFormat: deepseek
+          thinkingFormat: openrouter
+          supportsUsageInStreaming: true
         models:
           - id: deepseek/deepseek-v4.1-flash-1017
             name: DeepSeek V4.1 Flash (Cheapest Pool)
@@ -25,10 +26,7 @@
             name: Qwen3 Coder (Cheapest Pool)
             contextWindow: 262144
             maxTokens: 32768
-    - id: llm-pi-ai-cheapest-router-anthropic
-      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
-      config:
-        provider: cheapest-router-messages
+      cheapest-router-messages:
         displayName: Cheapest Model Router (Anthropic Messages)
         apiKeyEnv: OPENROUTER_API_KEY
         api: anthropic-messages
@@ -38,6 +36,7 @@
             name: Claude Sonnet 4.5 (Cheapest Pool)
             contextWindow: 200000
             maxTokens: 32768
+- insert:
     - id: cheapest-model-router
       name: 'dsh-cheapest-model-router'
       config:

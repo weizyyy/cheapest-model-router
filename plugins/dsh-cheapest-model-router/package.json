@@ -1,6 +1,6 @@
 {
   "name": "dsh-cheapest-model-router",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DeepSeek Harness standard plugin for Cheapest Model Router: dynamic model-price-index OpenRouter provider routing, sticky session headers, live token-cache telemetry, and 429/cache-anomaly alerts.",
   "icon": "./icon.svg",
   "type": "module",

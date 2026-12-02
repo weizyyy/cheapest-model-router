@@ -7,7 +7,7 @@ A standard [Cordis](https://github.com/cordiverse/cordis)-powered bundle & host 
 ## Features
 
 1. **Non-Destructive Gateway Route Injection (`cordis.patch.yml`)**:
-   - Mounts `@deepseek-ai/dsh-llm-pi-ai/provider` rows (`cheapest-router` for OpenAI Completions + `cheapest-router-messages` for Anthropic Messages) pointing to the local `cheapest-model-router` Rust daemon without overwriting user `providers` dictionaries.
+   - Configures `@deepseek-ai/dsh-llm-pi-ai` `providers` dictionary routes (`cheapest-router` for OpenAI Completions + `cheapest-router-messages` for Anthropic Messages) pointing to the local `cheapest-model-router` Rust daemon (settings merge per provider key).
 2. **KV-Cache-Safe Sticky Session Headers (`llm-pi-ai/request-headers`)**:
    - Contributes `x-session-id` (derived from DSH `request.sessionId`) and `x-harness-name: deepseek-harness` on the HTTP transport layer without mutating frozen model-visible message prefixes.
 3. **Real-Time Disjoint Token & Cache Telemetry (`session/event`)**:

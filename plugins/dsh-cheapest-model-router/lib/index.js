@@ -124,6 +124,18 @@ export const name = 'cheapest-model-router'
 
 const DEFAULT_ROUTES = ['cheapest-router', 'cheapest-router-messages']
 
+const JSON_OBJECT_TOOL_OUTPUT = {
+  schema: { type: 'object' },
+  render(_args, value) {
+    return [
+      {
+        type: 'text',
+        text: typeof value === 'string' ? value : JSON.stringify(value, null, 2),
+      },
+    ]
+  },
+}
+
 export function apply(ctx, config = {}) {
   const baseUrl = config.routerBaseUrl ?? 'http://127.0.0.1:18420'
   const routeSet = new Set(config.routePrefixes ?? DEFAULT_ROUTES)
@@ -132,13 +144,19 @@ export function apply(ctx, config = {}) {
   const autoStart = config.autoStartDaemon === true
   const registerTools = config.registerTools !== false
 
-  const log = ctx.logger?.(name) ?? {
-    info: (...args) => console.info(`[${name}]`, ...args),
-    warn: (...args) => console.warn(`[${name}]`, ...args),
-    error: (...args) => console.error(`[${name}]`, ...args),
-  }
+  const log =
+    typeof ctx.logger === 'function'
+      ? ctx.logger(name)
+      : ctx.logger && typeof ctx.logger === 'object'
+        ? ctx.logger
+        : {
+            info: (...args) => console.info(`[${name}]`, ...args),
+            warn: (...args) => console.warn(`[${name}]`, ...args),
+            error: (...args) => console.error(`[${name}]`, ...args),
+          }
 
   const client = new CheapestRouterClient(baseUrl)
+  ctx.provide?.('cheapestModelRouter')
   ctx.cheapestModelRouter = client
 
   const disposers = []
@@ -232,8 +250,9 @@ export function apply(ctx, config = {}) {
     }
   })()
 
-  if (registerTools && typeof ctx.tools?.register === 'function') {
-    const offStatusTool = ctx.tools.register({
+  const mountTools = (toolCtx) => {
+    if (typeof toolCtx.tools?.register !== 'function') return
+    const offStatusTool = toolCtx.tools.register({
       name: 'cmr_router_status',
       description:
         'Inspect Cheapest Model Router active OpenRouter provider order pools, standby (quarantined) providers, observed cache hit ratios, and unresolved 429/cache-anomaly alerts.',
@@ -243,6 +262,7 @@ export function apply(ctx, config = {}) {
           model: { type: 'string', description: 'Optional substring filter for model ID or name.' },
         },
       },
+      output: JSON_OBJECT_TOOL_OUTPUT,
       execute: async (args) => {
         const status = await client.getStatus(abortController.signal)
         const q = (args?.model ?? '').toLowerCase().trim()
@@ -251,27 +271,23 @@ export function apply(ctx, config = {}) {
               `${String(p.modelId ?? '')} ${String(p.modelName ?? '')}`.toLowerCase().includes(q),
             )
           : status.pools.slice(0, 15)
-        return JSON.stringify(
-          {
-            unresolvedAlerts: status.alerts.filter((a) => !a.resolved),
-            harnessScan: status.harnessScan,
-            pools,
-          },
-          null,
-          2,
-        )
+        return {
+          unresolvedAlerts: status.alerts.filter((a) => !a.resolved),
+          harnessScan: status.harnessScan,
+          pools,
+        }
       },
     })
     if (typeof offStatusTool === 'function') disposers.push(offStatusTool)
 
-    const offManageTool = ctx.tools.register({
+    const offManageTool = toolCtx.tools.register({
       name: 'cmr_router_manage',
       description:
         'Resolve a Cheapest Model Router 429/cache-anomaly alert, or promote/exclude/restore/resume a provider in a model routing pool.',
       parameters: {
         type: 'object',
         properties: {
-          alertId: { type: 'string' },
+          alertId: { type: 'string', description: 'Alert ID when resolving an alert.' },
           alertAction: {
             type: 'string',
             enum: [
@@ -281,11 +297,12 @@ export function apply(ctx, config = {}) {
               'resume_forwarding',
             ],
           },
-          modelId: { type: 'string' },
+          modelId: { type: 'string', description: 'Canonical model ID for direct pool mutation.' },
           poolOp: { type: 'string', enum: ['restore', 'exclude', 'promote', 'resume'] },
-          providerTag: { type: 'string' },
+          providerTag: { type: 'string', description: 'OpenRouter provider endpoint tag.' },
         },
       },
+      output: JSON_OBJECT_TOOL_OUTPUT,
       execute: async (args) => {
         if (args.alertId && args.alertAction) {
           const res = await client.resolveAlert(
@@ -293,7 +310,9 @@ export function apply(ctx, config = {}) {
             args.alertAction,
             abortController.signal,
           )
-          return JSON.stringify(res, null, 2)
+          return res !== null && typeof res === 'object' && !Array.isArray(res)
+            ? res
+            : { result: res }
         }
         if (args.modelId && args.poolOp) {
           const res = await client.mutatePool(
@@ -302,12 +321,23 @@ export function apply(ctx, config = {}) {
             args.providerTag,
             abortController.signal,
           )
-          return JSON.stringify(res, null, 2)
+          return res !== null && typeof res === 'object' && !Array.isArray(res)
+            ? res
+            : { result: res }
         }
         throw new Error('Provide either (alertId + alertAction) or (modelId + poolOp).')
       },
     })
     if (typeof offManageTool === 'function') disposers.push(offManageTool)
+  }
+
+  if (registerTools) {
+    if (typeof ctx.inject === 'function') {
+      const offInject = ctx.inject(['tools'], mountTools)
+      if (typeof offInject === 'function') disposers.push(offInject)
+    } else {
+      mountTools(ctx)
+    }
   }
 
   const cleanup = () => {
@@ -322,9 +352,14 @@ export function apply(ctx, config = {}) {
       childDaemon.kill()
       childDaemon = null
     }
-    if (ctx.cheapestModelRouter === client) {
-      delete ctx.cheapestModelRouter
-    }
+    try {
+      if (ctx.cheapestModelRouter === client) {
+        ctx.cheapestModelRouter = undefined
+        if (typeof ctx.provide !== 'function') {
+          delete ctx.cheapestModelRouter
+        }
+      }
+    } catch {}
   }
 
   ctx.effect?.(() => cleanup)
